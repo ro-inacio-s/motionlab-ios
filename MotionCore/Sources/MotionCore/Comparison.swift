@@ -102,7 +102,7 @@ public struct PathPair: Codable, Sendable {
     public var b: Int
 }
 
-public struct ComparisonResult: Codable, Sendable {
+public struct SwingComparison: Codable, Sendable {
     /// Mean distance between aligned frames, in trunk lengths.
     public var distance: Double
     /// 0–100 similarity.
@@ -153,11 +153,11 @@ public enum SwingComparator {
         distance.isFinite ? 100 * exp(-distance / scoreScale) : 0
     }
 
-    public static func compare(_ a: SwingMotion, to b: SwingMotion) -> ComparisonResult {
+    public static func compare(_ a: SwingMotion, to b: SwingMotion) -> SwingComparison {
         let n = a.poses.count
         let m = b.poses.count
         guard n > 0, m > 0 else {
-            return ComparisonResult(distance: .nan, score: 0, prepScore: 0, followScore: 0, path: [], jointDistances: [:], worstJoint: nil, worstPhaseIsPrep: true)
+            return SwingComparison(distance: .nan, score: 0, prepScore: 0, followScore: 0, path: [], jointDistances: [:], worstJoint: nil, worstPhaseIsPrep: true)
         }
 
         var cost = [[Double]](repeating: [Double](repeating: 0, count: m), count: n)
@@ -240,7 +240,7 @@ public enum SwingComparator {
 
         let prepMean = Signal.mean(prep)
         let followMean = Signal.mean(follow)
-        return ComparisonResult(
+        return SwingComparison(
             distance: distance,
             score: score(distance),
             prepScore: score(prepMean),

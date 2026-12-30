@@ -8,22 +8,20 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-ios
+  cancel-in-progress: true
+
 jobs:
-  test-core:
-    name: Testes do MotionCore
+  build:
+    name: Testar e gerar o .ipa
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: swift test
+
+      - name: Testes do MotionCore
         working-directory: MotionCore
         run: swift test
-
-  build:
-    name: Gerar o .ipa
-    runs-on: macos-15
-    needs: test-core
-    steps:
-      - uses: actions/checkout@v4
 
       - name: Instalar o XcodeGen
         run: brew install xcodegen
@@ -33,8 +31,7 @@ jobs:
 
       - name: Compilar (sem assinatura)
         run: |
-          set -o pipefail
-          xcodebuild \
+          if ! xcodebuild \
             -project MotionLab.xcodeproj \
             -scheme MotionLab \
             -configuration Release \
@@ -45,8 +42,15 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build 2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD (SUCCEEDED|FAILED)" || true
-          test -d build/Build/Products/Release-iphoneos/MotionLab.app
+            build > build.log 2>&1; then
+            echo "::group::Erros"
+            grep -E "error:" build.log | sort -u | head -200
+            echo "::endgroup::"
+            tail -40 build.log
+            exit 1
+          fi
+          grep -E "BUILD SUCCEEDED" build.log
+          test -f build/Build/Products/Release-iphoneos/MotionLab.app/MotionLab
 
       - name: Empacotar o .ipa
         run: |
@@ -54,6 +58,8 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/MotionLab.app Payload/
           zip -qry MotionLab.ipa Payload
           ls -lh MotionLab.ipa
+          SIZE=$(stat -f%z MotionLab.ipa)
+          test "$SIZE" -gt 100000
 
       - name: Guardar o log em caso de erro
         if: failure()

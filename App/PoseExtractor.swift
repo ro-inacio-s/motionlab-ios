@@ -84,7 +84,7 @@ enum PoseExtractor {
                 let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
 
                 let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: info.orientation, options: [:])
-                var points: [Joint: Keypoint] = [:]
+                var points: [MotionCore.Joint: Keypoint] = [:]
                 if (try? handler.perform([request])) != nil, let observations = request.results {
                     if let best = bestPerson(observations, previous: previousCenter, width: info.width, height: info.height) {
                         points = best.points
@@ -108,7 +108,7 @@ enum PoseExtractor {
         return result
     }
 
-    private static let mapping: [(Joint, VNHumanBodyPoseObservation.JointName)] = [
+    private static let mapping: [(MotionCore.Joint, VNHumanBodyPoseObservation.JointName)] = [
         (.nose, .nose), (.neck, .neck),
         (.leftShoulder, .leftShoulder), (.rightShoulder, .rightShoulder),
         (.leftElbow, .leftElbow), (.rightElbow, .rightElbow),
@@ -119,9 +119,9 @@ enum PoseExtractor {
         (.leftAnkle, .leftAnkle), (.rightAnkle, .rightAnkle),
     ]
 
-    private static func keypoints(_ observation: VNHumanBodyPoseObservation, width: Double, height: Double) -> [Joint: Keypoint] {
+    private static func keypoints(_ observation: VNHumanBodyPoseObservation, width: Double, height: Double) -> [MotionCore.Joint: Keypoint] {
         guard let recognized = try? observation.recognizedPoints(.all) else { return [:] }
-        var out: [Joint: Keypoint] = [:]
+        var out: [MotionCore.Joint: Keypoint] = [:]
         for (joint, name) in mapping {
             guard let p = recognized[name], p.confidence > 0 else { continue }
             // Vision: normalised, origin at the bottom-left of the upright image.
@@ -135,23 +135,25 @@ enum PoseExtractor {
     }
 
     /// The athlete: the biggest person in the first frame, then the one closest to the previous position.
-    private static func bestPerson(_ observations: [VNHumanBodyPoseObservation], previous: CGPoint?, width: Double, height: Double) -> (points: [Joint: Keypoint], center: CGPoint)? {
-        var best: (points: [Joint: Keypoint], center: CGPoint, score: Double)? = nil
+    private static func bestPerson(_ observations: [VNHumanBodyPoseObservation], previous: CGPoint?, width: Double, height: Double) -> (points: [MotionCore.Joint: Keypoint], center: CGPoint)? {
+        var best: (points: [MotionCore.Joint: Keypoint], center: CGPoint, score: Double)? = nil
         for observation in observations {
             let points = keypoints(observation, width: width, height: height)
             let confident = points.values.filter { $0.confidence >= 0.3 }
             guard confident.count >= 4 else { continue }
-            let xs = confident.map { $0.x }
-            let ys = confident.map { $0.y }
-            let cx = xs.reduce(0, +) / Double(xs.count)
-            let cy = ys.reduce(0, +) / Double(ys.count)
+            let xs: [Double] = confident.map { $0.x }
+            let ys: [Double] = confident.map { $0.y }
+            let cx: Double = xs.reduce(0, +) / Double(xs.count)
+            let cy: Double = ys.reduce(0, +) / Double(ys.count)
             let score: Double
             if let p = previous {
-                let dx = cx - Double(p.x)
-                let dy = cy - Double(p.y)
+                let dx: Double = cx - Double(p.x)
+                let dy: Double = cy - Double(p.y)
                 score = -(dx * dx + dy * dy).squareRoot()
             } else {
-                score = ((xs.max() ?? 0) - (xs.min() ?? 0)) * ((ys.max() ?? 0) - (ys.min() ?? 0))
+                let spanX: Double = (xs.max() ?? 0) - (xs.min() ?? 0)
+                let spanY: Double = (ys.max() ?? 0) - (ys.min() ?? 0)
+                score = spanX * spanY
             }
             if best == nil || score > best!.score {
                 best = (points, CGPoint(x: cx, y: cy), score)

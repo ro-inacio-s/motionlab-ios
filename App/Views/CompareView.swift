@@ -6,7 +6,7 @@ struct CompareView: View {
     let swing: SwingRecord
     let reference: ReferenceRecord
 
-    @State private var result: ComparisonResult?
+    @State private var result: SwingComparison?
     @State private var playing = true
     @State private var startDate = Date()
     @State private var manualStep: Double = 0
@@ -99,7 +99,7 @@ struct CompareView: View {
         return "Terminação"
     }
 
-    private func scoreCard(_ r: ComparisonResult) -> some View {
+    private func scoreCard(_ r: SwingComparison) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("\(Int(r.score.rounded()))")
