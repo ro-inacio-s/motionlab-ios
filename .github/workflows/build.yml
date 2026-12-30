@@ -1,0 +1,78 @@
+name: Build iOS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test-core:
+    name: Testes do MotionCore
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: swift test
+        working-directory: MotionCore
+        run: swift test
+
+  build:
+    name: Gerar o .ipa
+    runs-on: macos-15
+    needs: test-core
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar o XcodeGen
+        run: brew install xcodegen
+
+      - name: Gerar o projeto Xcode
+        run: xcodegen generate
+
+      - name: Compilar (sem assinatura)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project MotionLab.xcodeproj \
+            -scheme MotionLab \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build/Build/Products/Release-iphoneos/MotionLab.app
+
+      - name: Empacotar o .ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/MotionLab.app Payload/
+          zip -qry MotionLab.ipa Payload
+          ls -lh MotionLab.ipa
+
+      - name: Guardar o log em caso de erro
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MotionLab-ipa
+          path: MotionLab.ipa
+
+      - name: Publicar na página de Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" MotionLab.ipa \
+            --title "MotionLab (build ${{ github.run_number }})" \
+            --notes "App sem assinatura. Baixe o MotionLab.ipa, assine e instale pelo 3uTools (veja o README)." \
+            --latest
